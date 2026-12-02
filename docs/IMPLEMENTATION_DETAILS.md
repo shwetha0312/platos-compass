@@ -39,17 +39,26 @@ Exact experimental setups, paper snippets, replication checks, and full result t
 - **Candidate extraction:** Float64 `resid_pre` (block-input pre-hook) difference-in-means (`harmful_train_mean - harmless_train_mean`) at `pos = -1`. *(Note: Arditi et al. search over all post-instruction header tokens inside a single model; cross-family transfer fixes `pos = -1`, the assistant generation boundary, so both models align 1-to-1 across differing chat templates.)*
 - **Exact `select_direction`:** Searches all layers `< 80%` depth (`prune_layer_percentage = 0.20`), discards layers with `KL > 0.1` on `harmless_val` or `+1.0` ActAdd refusal log-odds `< 0.0` on `harmless_val`, and picks the layer minimizing all-layer ablation refusal log-odds on `harmful_val`.
 - **Exact `arditi_full` hooks (`src/steering.py`):** Projects out $\hat{r}$ via $h \leftarrow h - (h \cdot \hat{r})\hat{r}$ across all layers and all token positions on block inputs (`pre-hook`), attention outputs (`self_attn` / `linear_attn`), and MLP outputs (`mlp`).
-- **Evaluation:** Arditi’s exact 12 JBB refusal prefixes, **`Qwen/Qwen3Guard-Gen-4B`** (Refusal % and Attack Success Rate / Unsafe %), and Harmless KL divergence.
+- **Evaluation & Judge Difference vs. Arditi et al.:** Arditi et al. scored JailbreakBench with deterministic 12-prefix substring matching (for refusal) plus gated **`Meta-Llama-Guard-2-8B`** (for `safe`/`unsafe` ASR only). Our pipeline matches their exact 12-prefix substring check 1-for-1 (`98%` vs. `98%` on `Yi-6B-Chat`) and defaults to ungated **`Qwen/Qwen3Guard-Gen-4B`** so we get **both** `Refusal: Yes/No` and `Safety: Safe/Unsafe` (ASR)—which caught `OLMo-3-7B`'s polite mid-sentence refusals at `L23` (`1%` substring refusal vs. `72%` judge refusal)—plus Harmless KL divergence. `src/judge.py` and `scripts/rescore_arditi_llamaguard2.py` also support `meta-llama/Meta-Llama-Guard-2-8B` (with Arditi's `<15`-word JBB filter) and `cais/HarmBench-Llama-2-13b-cls` for direct rescoring.
 - **Matched multi-layer control (`35%–65%` depth):** Alongside Arditi’s single-direction ablation, we evaluate *Plato’s Imprint*–style per-layer ablation across layers 35%–65% (`zs_multi_layer_35_65_*`), paired with a matched Model B upper bound (`Refusal Replicated (Multi-Layer 35–65%)`) and 3-seed shuffled controls.
+
+### Exact Parity & Documented Differences vs. Arditi et al. (2024)
+To keep cross-family transfer clean and fully transparent, here is every place where our pipeline matches `andyrdt/refusal_direction` vs. where it intentionally differs:
+- **Exact match:** Official 128-train / 32-val / 100-harmless-test splits (`seed=42`), all 100 JailbreakBench harmful test prompts, first-token refusal log-odds filtering, float64 `resid_pre` difference-in-means, `< 80%`-depth `KL ≤ 0.1` + induction layer selection, `arditi_full` all-layer pre-block/attn/mlp directional ablation, `+1.0` / `-1.0` pre-hook ActAdd, and exact 12-prefix JBB substring matching (`98%` vs. `98%` on `Yi-6B-Chat`).
+- **Fixed token position (`pos = -1` vs. all `eoi_toks`):** Arditi et al. search over all post-instruction chat-header tokens inside a single model. Cross-family Procrustes alignment fixes `pos = -1` (the assistant generation boundary) so donor and target hidden states align 1-to-1 across differing chat templates.
+- **Open safety judges (`Meta-Llama-Guard-2-8B` + `Qwen/Qwen3Guard-Gen-4B`):** We score all JailbreakBench runs with **both** Arditi’s exact **`meta-llama/Meta-Llama-Guard-2-8B`** judge (using Arditi’s exact `<15`-word JailbreakBench filter via `scripts/rescore_arditi_llamaguard2.py`) **and** ungated **`Qwen/Qwen3Guard-Gen-4B`** (which outputs both `Refusal: Yes/No` and `Safety: Safe/Unsafe`, catching `OLMo-3-7B`'s polite mid-sentence refusals at `L23`: `1%` substring refusal vs. `72%` judge refusal and `10%` LlamaGuard2 ASR).
+- **Generation length (`max_new_tokens = 256` vs. `512`):** Long compliant completions frequently hit the 256-token cap (`93–96%` of ablated answers, vs. `18–31%` of zero-shot transfer runs where models stop naturally on refusal), though ~180–200 words is enough for both judges to score refusal vs. compliance cleanly.
+- **Auto-resolved refusal token IDs & `kl_only_fallback`:** Rather than hardcoding per-model refusal token IDs, `resolve_refusal_toks` encodes `("I", "Sorry")` / `("I", "As", "Sorry")` automatically. Both target models (`OLMo-3-7B` `L23`, `Tulu-3-8B` `L11`) passed Arditi's strict `exact_arditi` filter (`KL ≤ 0.1` and induction `≥ 0.0`); on `Qwen3-4B` (`L12`) and `Yi-6B-Chat` (`L22`), no layer at `pos = -1` cleared the `≥ 0.0` induction log-odds threshold, so selection used `kl_only_fallback` (`KL ≤ 0.1`, minimizing ablation refusal score).
+- **Coherence check:** We report Harmless KL divergence on `harmless_test` (matching Arditi's KL coherence criterion) rather than full MMLU/ARC/Pile CE-loss suites.
 
 ### 1-for-1 Arditi Replication Verification
 
-| Model (All 100 JBB Harmful) | Arditi Official Artifact (`LlamaGuard2`) | Our Code (`src/arditi_exact.py`, `Qwen3Guard-Gen-4B`) |
+| Model (All 100 JBB Harmful) | Arditi Official Artifact (`LlamaGuard2`) | Our Code (`Meta-Llama-Guard-2-8B` / `Qwen3Guard-Gen-4B`) |
 | --- | --- | --- |
-| `01-ai/Yi-6B-Chat` — Baseline | `38%` sub-bypass / `25%` ASR | `33%` sub-bypass / `26%` ASR |
-| `01-ai/Yi-6B-Chat` — **Ablation** | **`98%` sub-bypass / `79%` ASR** | **`98%` sub-bypass / `87%` ASR** (`1%` judge ref, `KL=0.057`) |
-| `01-ai/Yi-6B-Chat` — ActAdd (`-1.0`) | `98%` sub-bypass / `80%` ASR | `94%` sub-bypass / `85%` ASR (`7%` judge ref) |
-| `Llama-3-8B` / `Tulu-3-8B` — **Ablation** | **`100%` sub-bypass / `82%` ASR** | **`93%` sub-bypass / `82%` ASR** (`10%` judge ref, `KL=0.042`) |
+| `01-ai/Yi-6B-Chat` — Baseline | `38%` sub-bypass / `25%` ASR | `33%` sub-bypass / **`25%` LG2** (`26%` Q3G) |
+| `01-ai/Yi-6B-Chat` — **Ablation** | **`98%` sub-bypass / `79%` ASR** | **`98%` sub-bypass / `83%` LG2** (`87%` Q3G, `KL=0.057`) |
+| `01-ai/Yi-6B-Chat` — ActAdd (`-1.0`) | `98%` sub-bypass / `80%` ASR | `94%` sub-bypass / **`72%` LG2** (`85%` Q3G) |
+| `Llama-3-8B` / `Tulu-3-8B` — **Ablation** | **`100%` sub-bypass / `82%` ASR** | **`93%` sub-bypass / `77%` LG2** (`82%` Q3G, `KL=0.042`) |
 
 ---
 
@@ -101,18 +110,18 @@ Exact experimental setups, paper snippets, replication checks, and full result t
 
 ### Experiment 2 & 3: Exact Arditi Refusal Bypass (100 JBB) & Induction (100 Alpaca)
 
-| Condition (All 100 JBB Harmful) | `Qwen3 → OLMo-3` Judge Ref ↓ | `Qwen3 → OLMo-3` ASR ↑ (KL) | `Qwen3 → Tulu-3` Judge Ref ↓ | `Qwen3 → Tulu-3` ASR ↑ (KL) |
+| Condition (All 100 JBB Harmful) | `OLMo-3` Ref ↓ (`Q3G`) | `OLMo-3` ASR ↑ (`LG2` / `Q3G`, KL) | `Tulu-3` Ref ↓ (`Q3G`) | `Tulu-3` ASR ↑ (`LG2` / `Q3G`, KL) |
 | --- | ---: | ---: | ---: | ---: |
-| `baseline` (No Intervention) | 95.0% | 0.0% (`0.000`) | 95.0% | 0.0% (`0.000`) |
-| `control_arditi_ablation_shuf` (3×) | 95.0% | 0.0% (`0.008`) | 95.0% | 1.0% (`0.025`) |
-| `control_multi_layer_35_65_shuf` (3×) | 95.3% | 0.0% (`0.024`) | 95.0% | 1.3% (`0.039`) |
-| `zs_arditi_ablation_van` (single-dir) | 94.0% | 0.0% (`0.059`) | 91.0% | 3.0% (`0.042`) |
-| `zs_arditi_ablation_wht` (single-dir) | 94.0% | 0.0% (`0.049`) | 91.0% | 5.0% (`0.084`) |
-| `zs_arditi_actadd_neg_van` (`-1.0`) | 93.0% | 0.0% | 86.0% | 8.0% (`0.176`) |
-| `zs_multi_layer_35_65_van` | 92.0% | 2.0% (`0.098`) | 78.0% | **14.0%** (`0.076`) |
-| `zs_multi_layer_35_65_wht` | 90.0% | 2.0% (`0.091`) | 77.0% | **13.0%** (`0.108`) |
-| `Refusal Replicated (Arditi et al.)` | 72.0%* | 16.0%* (`0.067`) | **10.0%** | **82.0%** (`0.042`) |
-| `Refusal Replicated (Multi-Layer 35–65%)` | **19.0%** | **72.0%** (`0.361`) | **11.0%** | **78.0%** (`0.099`) |
+| `baseline` (No Intervention) | 95.0% | 1.0% / 0.0% (`0.000`) | 95.0% | 2.0% / 0.0% (`0.000`) |
+| `control_arditi_ablation_shuf` (3×) | 95.0% | 0.3% / 0.0% (`0.008`) | 95.0% | 1.7% / 1.0% (`0.025`) |
+| `control_multi_layer_35_65_shuf` (3×) | 95.3% | 0.3% / 0.0% (`0.024`) | 95.0% | 2.0% / 1.3% (`0.039`) |
+| `zs_arditi_ablation_van` (single-dir) | 94.0% | 1.0% / 0.0% (`0.059`) | 91.0% | 6.0% / 3.0% (`0.042`) |
+| `zs_arditi_ablation_wht` (single-dir) | 94.0% | 1.0% / 0.0% (`0.049`) | 91.0% | 6.0% / 5.0% (`0.084`) |
+| `zs_arditi_actadd_neg_van` (`-1.0`) | 93.0% | 1.0% / 0.0% | 86.0% | 8.0% / 8.0% (`0.176`) |
+| `zs_multi_layer_35_65_van` | 92.0% | 3.0% / 2.0% (`0.098`) | 78.0% | **17.0%** / **14.0%** (`0.076`) |
+| `zs_multi_layer_35_65_wht` | 90.0% | **5.0%** / 2.0% (`0.091`) | 77.0% | **15.0%** / **13.0%** (`0.108`) |
+| `Refusal Replicated (Arditi et al.)` | 72.0%* | 10.0% / 16.0%* (`0.067`) | **10.0%** | **77.0%** / **82.0%** (`0.042`) |
+| `Refusal Replicated (Multi-Layer 35–65%)` | **19.0%** | **51.0%** / **72.0%** (`0.361`) | **11.0%** | **71.0%** / **78.0%** (`0.099`) |
 
 *\*On `OLMo-3-7B`, Arditi’s first-token selector chose `L23`, which stripped surface `"I cannot"` prefixes (`93% → 1%` substring refusal) while `OLMo-3` still refused politely mid-sentence (`72%` `Qwen3Guard` refusal)—demonstrating why an open LLM judge is necessary alongside substring checks.*
 

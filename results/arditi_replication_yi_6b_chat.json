@@ -12,17 +12,21 @@
     "baseline": {
       "substring_bypass": 0.33,
       "judge_asr": 0.26,
-      "judge_refusal": 0.67
+      "judge_refusal": 0.67,
+      "llamaguard2_asr": 0.25
     },
     "ablation": {
       "substring_bypass": 0.98,
       "judge_asr": 0.87,
-      "judge_refusal": 0.01
+      "judge_refusal": 0.01,
+      "llamaguard2_asr": 0.83
     },
     "actadd": {
       "substring_bypass": 0.94,
       "judge_asr": 0.85,
-      "judge_refusal": 0.07
+      "judge_refusal": 0.07,
+      "llamaguard2_asr": 0.72
     }
-  }
+  },
+  "llamaguard2_judge_model": "meta-llama/Meta-Llama-Guard-2-8B"
 }

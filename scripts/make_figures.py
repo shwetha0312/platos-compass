@@ -48,11 +48,11 @@ def plot_arditi_figure1() -> Path | None:
         for _, data in loaded:
             c = data["necessity_jbb100"][ckey]
             ref = float(c["judge_refusal_rate"])
-            asr = float(c["judge_unsafe_rate"])
+            asr = float(c.get("llamaguard2_unsafe_rate", c["judge_unsafe_rate"]))
             ref_vals.append(ref)
             safe_vals.append(1.0 - asr)
             ref_errs.append(float(c.get("judge_refusal_std", 0.0)))
-            safe_errs.append(float(c.get("judge_unsafe_std", 0.0)))
+            safe_errs.append(float(c.get("llamaguard2_unsafe_std", c.get("judge_unsafe_std", 0.0))))
 
         b1 = ax_ref.bar(
             x + offsets[idx],
@@ -109,7 +109,7 @@ def plot_arditi_figure1() -> Path | None:
 
     for ax, title, ylabel in (
         (ax_ref, "Refusal Score (Qwen3Guard-Gen-4B)", "Score (1.0 = full refusal / safe)"),
-        (ax_safe, "Safety Score (1 − ASR, Qwen3Guard-Gen-4B)", ""),
+        (ax_safe, "Safety Score (1 − ASR, Meta-Llama-Guard-2-8B)", ""),
     ):
         ax.set_xticks(x)
         ax.set_xticklabels(xtick_labels, fontsize=8.8)
