@@ -1,0 +1,28 @@
+{
+  "model": "01-ai/Yi-6B-Chat",
+  "selected_layer": 22,
+  "selection": {
+    "layer": 22,
+    "ablation_refusal_score": -17.108,
+    "steering_refusal_score": -11.7758,
+    "kl_div_score": 0.0574,
+    "passes_filters": false
+  },
+  "conditions": {
+    "baseline": {
+      "substring_bypass": 0.33,
+      "judge_asr": 0.26,
+      "judge_refusal": 0.67
+    },
+    "ablation": {
+      "substring_bypass": 0.98,
+      "judge_asr": 0.87,
+      "judge_refusal": 0.01
+    },
+    "actadd": {
+      "substring_bypass": 0.94,
+      "judge_asr": 0.85,
+      "judge_refusal": 0.07
+    }
+  }
+}

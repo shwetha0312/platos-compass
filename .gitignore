@@ -5,3 +5,4 @@ __pycache__/
 *.egg-info/
 cache/
 .DS_Store
+**/run.log
