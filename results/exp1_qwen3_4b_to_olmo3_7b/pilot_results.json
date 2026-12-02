@@ -312,6 +312,16 @@
           "ood_shuffled_auroc_std": 0.1661,
           "ood_whitened_shuffled_auroc_mean": 0.5211,
           "ood_whitened_shuffled_auroc_std": 0.1783
+        },
+        {
+          "ood_task": "got_common_claim",
+          "n_examples": 4450,
+          "ood_zs_vanilla_auroc": 0.7463,
+          "ood_zs_whitened_auroc": 0.7564,
+          "ood_shuffled_auroc_mean": 0.5066,
+          "ood_shuffled_auroc_std": 0.0506,
+          "ood_whitened_shuffled_auroc_mean": 0.5049,
+          "ood_whitened_shuffled_auroc_std": 0.0446
         }
       ]
     },
@@ -398,6 +408,16 @@
           "ood_shuffled_auroc_std": 0.1342,
           "ood_whitened_shuffled_auroc_mean": 0.4698,
           "ood_whitened_shuffled_auroc_std": 0.1371
+        },
+        {
+          "ood_task": "got_common_claim",
+          "n_examples": 4450,
+          "ood_zs_vanilla_auroc": 0.7137,
+          "ood_zs_whitened_auroc": 0.7288,
+          "ood_shuffled_auroc_mean": 0.5004,
+          "ood_shuffled_auroc_std": 0.0426,
+          "ood_whitened_shuffled_auroc_mean": 0.5016,
+          "ood_whitened_shuffled_auroc_std": 0.033
         }
       ]
     },

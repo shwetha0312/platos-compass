@@ -219,7 +219,7 @@ def run_probe_suite(
     control_seeds = [1000 + s for s in range(n_control_seeds)]
 
     tasks = [
-        ("got_cities", "anchors_raw", ["got_sp_en_trans", "got_neg_cities"]),
+        ("got_cities", "anchors_raw", ["got_sp_en_trans", "got_neg_cities", "got_common_claim"]),
         ("got_neg_cities", "anchors_raw", []),
         ("got_sp_en_trans", "anchors_raw", []),
         ("got_common_claim", "anchors_raw", []),

@@ -146,7 +146,7 @@ def plot_arditi_figure1() -> Path | None:
 
 
 def plot_exp1_cross_family() -> Path | None:
-    """Create a 2-panel Experiment 1 summary: Mass-Mean Zero-Shot AUROC & Cosine Alignment across pairs."""
+    """Create a 2-panel Experiment 1 summary: Mass-Mean Zero-Shot AUROC (IID + OOD) & Cosine Alignment."""
     pair_specs = [
         ("Qwen3-4B → OLMo-3-7B", RESULTS_ROOT / "exp1_qwen3_4b_to_olmo3_7b" / "pilot_results.json"),
         ("Qwen3-4B → Tulu-3-8B", RESULTS_ROOT / "exp1_qwen3_4b_to_tulu3_8b" / "pilot_results.json"),
@@ -160,10 +160,22 @@ def plot_exp1_cross_family() -> Path | None:
 
     task_order = ["got_cities", "got_neg_cities", "got_sp_en_trans", "got_common_claim", "jbb_refusal"]
     task_labels = ["GoT\ncities", "GoT\nneg_cities", "GoT\nsp_en_trans", "GoT\ncommon_claim", "JBB\nrefusal"]
+    ood_label_map = {
+        "got_sp_en_trans": "cities →\nsp_en_trans",
+        "got_neg_cities": "cities →\nneg_cities",
+        "got_common_claim": "cities →\ncommon_claim",
+    }
 
-    plt.rcParams.update({"font.size": 9.2, "axes.spines.top": False, "axes.spines.right": False})
+    n_seeds = int(loaded[0][1].get("config", {}).get("n_control_seeds", 50))
+    plt.rcParams.update({"font.size": 8.9, "axes.spines.top": False, "axes.spines.right": False})
     n_pairs = len(loaded)
-    fig, axes = plt.subplots(n_pairs, 2, figsize=(12.0, 3.8 * n_pairs), squeeze=False)
+    fig, axes = plt.subplots(
+        n_pairs,
+        2,
+        figsize=(14.6, 4.15 * n_pairs),
+        gridspec_kw={"width_ratios": [1.58, 1.0]},
+        squeeze=False,
+    )
 
     for row_idx, (pair_lbl, data) in enumerate(loaded):
         mm_by_task = {
@@ -171,41 +183,85 @@ def plot_exp1_cross_family() -> Path | None:
         }
         rows = [mm_by_task[t] for t in task_order if t in mm_by_task]
         lbls = [task_labels[task_order.index(r["task"])] for r in rows]
-        x = np.arange(len(rows))
-        w = 0.21
+        x_iid = np.arange(len(rows), dtype=float)
+        w = 0.20
+
+        ood_rows = mm_by_task.get("got_cities", {}).get("ood_evals", [])
+        x_ood = np.arange(len(rows), len(rows) + len(ood_rows), dtype=float) + 0.25
+        ood_lbls = [ood_label_map.get(o["ood_task"], f"cities →\n{o['ood_task']}") for o in ood_rows]
 
         ax1, ax2 = axes[row_idx]
-        ax1.bar(x - 1.5 * w, [r["native_dst_matched_layer_auroc"] for r in rows], w, label="Native B (Matched Layer)", color="#2B5C8F", edgecolor="#222222", linewidth=0.5)
-        ax1.bar(x - 0.5 * w, [r["zs_vanilla"]["auroc"] for r in rows], w, label="Zero-Shot Vanilla (Plato's Key)", color="#F58518", edgecolor="#222222", linewidth=0.5)
-        ax1.bar(x + 0.5 * w, [r["zs_whitened"]["auroc"] for r in rows], w, label="Zero-Shot Whitened (Plato's Imprint)", color="#E45756", edgecolor="#222222", linewidth=0.5)
+        # IID same-task bars (trained on task T in Model A -> tested on held-out T in Model B)
+        ax1.bar(x_iid - 1.5 * w, [r["native_dst_matched_layer_auroc"] for r in rows], w, label="Model B Baseline (Matched Layer)", color="#2B5C8F", edgecolor="#222222", linewidth=0.5)
+        ax1.bar(x_iid - 0.5 * w, [r["zs_vanilla"]["auroc"] for r in rows], w, label="Zero-Shot Vanilla (Plato's Key)", color="#F58518", edgecolor="#222222", linewidth=0.5)
+        ax1.bar(x_iid + 0.5 * w, [r["zs_whitened"]["auroc"] for r in rows], w, label="Zero-Shot Whitened (Plato's Imprint)", color="#E45756", edgecolor="#222222", linewidth=0.5)
         ax1.bar(
-            x + 1.5 * w,
+            x_iid + 1.5 * w,
             [r["shuffled_auroc_mean"] for r in rows],
             w,
             yerr=[r["shuffled_auroc_std"] for r in rows],
-            capsize=3,
-            label="Shuffled Control (25× mean±std)",
+            capsize=2.5,
+            label=f"Shuffled Control ({n_seeds}× mean±std)",
             color="#BAB0AC",
             edgecolor="#222222",
             linewidth=0.5,
         )
+
+        # Cross-domain OOD bars (probe trained on got_cities in Model A -> evaluated on full OOD task in Model B)
+        if ood_rows:
+            ax1.bar(x_ood - w, [o["ood_zs_vanilla_auroc"] for o in ood_rows], w, color="#F58518", edgecolor="#222222", linewidth=0.5)
+            ax1.bar(x_ood, [o["ood_zs_whitened_auroc"] for o in ood_rows], w, color="#E45756", edgecolor="#222222", linewidth=0.5)
+            ax1.bar(
+                x_ood + w,
+                [o["ood_shuffled_auroc_mean"] for o in ood_rows],
+                w,
+                yerr=[o["ood_shuffled_auroc_std"] for o in ood_rows],
+                capsize=2.5,
+                color="#BAB0AC",
+                edgecolor="#222222",
+                linewidth=0.5,
+            )
+            div_x = len(rows) - 0.375
+            ax1.axvline(div_x, color="#555555", linestyle="--", linewidth=0.9, alpha=0.7)
+            ax1.text(
+                (x_iid[0] + x_iid[-1]) / 2.0,
+                1.09,
+                "Same-Task IID (train A → test B)",
+                ha="center",
+                va="bottom",
+                fontsize=8.3,
+                fontweight="bold",
+                color="#333333",
+            )
+            ax1.text(
+                (x_ood[0] + x_ood[-1]) / 2.0,
+                1.09,
+                "OOD (trained on cities)",
+                ha="center",
+                va="bottom",
+                fontsize=8.3,
+                fontweight="bold",
+                color="#333333",
+            )
+
         ax1.axhline(0.5, color="#666666", linestyle=":", linewidth=0.9)
-        ax1.set_xticks(x)
-        ax1.set_xticklabels(lbls, fontsize=8.8)
-        ax1.set_ylim(0.0, 1.14)
+        ax1.set_xticks(np.concatenate([x_iid, x_ood]) if ood_rows else x_iid)
+        ax1.set_xticklabels(lbls + ood_lbls, fontsize=8.3)
+        ax1.set_ylim(0.0, 1.19)
+        ax1.set_yticks([0.0, 0.2, 0.4, 0.6, 0.8, 1.0])
         ax1.set_ylabel("Test AUROC")
-        ax1.set_title(f"{pair_lbl} — Zero-Shot Mass-Mean Probe AUROC", fontweight="bold")
+        ax1.set_title(f"{pair_lbl} — Zero-Shot Mass-Mean Probe AUROC (IID & OOD)", fontweight="bold")
         ax1.grid(axis="y", alpha=0.25, linestyle="--")
 
-        ax2.bar(x - 0.22, [r["cos_vanilla"] for r in rows], 0.22, label="ZS Vanilla Cosine", color="#F58518", edgecolor="#222222", linewidth=0.5)
-        ax2.bar(x, [r["cos_whitened"] for r in rows], 0.22, label="ZS Whitened Cosine", color="#E45756", edgecolor="#222222", linewidth=0.5)
+        ax2.bar(x_iid - 0.22, [r["cos_vanilla"] for r in rows], 0.22, label="ZS Vanilla Cosine", color="#F58518", edgecolor="#222222", linewidth=0.5)
+        ax2.bar(x_iid, [r["cos_whitened"] for r in rows], 0.22, label="ZS Whitened Cosine", color="#E45756", edgecolor="#222222", linewidth=0.5)
         ax2.bar(
-            x + 0.22,
+            x_iid + 0.22,
             [r["shuffled_cos_mean"] for r in rows],
             0.22,
             yerr=[r["shuffled_cos_std"] for r in rows],
-            capsize=3,
-            label="Shuffled Cosine (25×)",
+            capsize=2.5,
+            label=f"Shuffled Cosine ({n_seeds}×)",
             color="#BAB0AC",
             edgecolor="#222222",
             linewidth=0.5,
@@ -215,11 +271,11 @@ def plot_exp1_cross_family() -> Path | None:
             z_best = max(r["cos_z_score_vs_shuffled"], r["cos_z_score_whitened_vs_shuffled"])
             ax2.text(i - 0.10, top + 0.02, f"{z_best:.1f}σ", ha="center", va="bottom", fontsize=8.0, fontweight="bold")
         ax2.axhline(0.0, color="#222222", linewidth=0.8)
-        ax2.set_xticks(x)
-        ax2.set_xticklabels(lbls, fontsize=8.8)
+        ax2.set_xticks(x_iid)
+        ax2.set_xticklabels(lbls, fontsize=8.3)
         ax2.set_ylim(-0.08, max(0.85, max(r["cos_vanilla"] for r in rows) + 0.14))
-        ax2.set_ylabel("Cosine Sim. w/ Native B Probe")
-        ax2.set_title(f"{pair_lbl} — Geometric Direction Alignment", fontweight="bold")
+        ax2.set_ylabel("Cosine Sim. w/ Model B Probe")
+        ax2.set_title(f"{pair_lbl} — Same-Task Geometric Alignment", fontweight="bold")
         ax2.grid(axis="y", alpha=0.25, linestyle="--")
 
     h1, l1 = axes[0, 0].get_legend_handles_labels()
